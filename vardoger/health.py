@@ -50,6 +50,10 @@ ALERTING = "alerting"
 # this is the ONLY signal that traffic went uninspected, so it must alarm.
 INLINE_DETECTION = "inline_detection"
 ML_INFERENCE = "ml_inference"
+# Tier 3 analysed only part of the window it was asked to cover. Findings that
+# depend on the missing rows (a campaign spread across more sessions) cannot
+# form, so a quiet Tier 3 is not evidence of a quiet scope.
+TIER3_SCAN = "tier3_scan"
 DASHBOARD_QUERY = "dashboard_query"
 
 

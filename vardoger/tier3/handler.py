@@ -18,7 +18,7 @@ from decimal import Decimal
 from typing import Any
 
 from boto3.dynamodb.conditions import Attr
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 
 from vardoger import aws
 from vardoger import policy as policy_module
@@ -28,6 +28,7 @@ from vardoger import policy as policy_module
 from vardoger.coerce import to_float as _to_float
 from vardoger.coerce import to_int as _to_int
 from vardoger.coerce import to_str_tuple as _string_list
+from vardoger.health import DETECTION_EVENTS, ENFORCEMENT, TIER3_SCAN, report_degraded
 from vardoger.logging_setup import configure_logging
 from vardoger.outcome_ledger import write_outcome
 from vardoger.tier3.embedding import get_embedder
@@ -161,6 +162,42 @@ class Finding:
     records: tuple[PromptRecord, ...]
 
 
+@dataclass(frozen=True)
+class EnforcementResult:
+    """What happened when a finding's kill was REQUESTED.
+
+    Enforcement is invoked asynchronously (InvocationType="Event"), so "invoked" means
+    the request was accepted, not that the session is terminated. The real outcome is
+    known only to the enforcement function.
+    """
+
+    invoked: int = 0
+    failed: int = 0
+    skipped: int = 0
+
+    @property
+    def attempted(self) -> int:
+        return self.invoked + self.failed + self.skipped
+
+    @property
+    def outcome(self) -> str:
+        """requested, partly_requested, request_failed -- or not_requested if nothing was asked."""
+        if self.attempted == 0:
+            return "not_requested"
+        if self.invoked == 0:
+            return "request_failed"
+        if self.failed or self.skipped:
+            return "partly_requested"
+        return "requested"
+
+
+def _kill_request(finding: Finding, result: EnforcementResult | None) -> str:
+    """The request status to record. Before enforcement has run, a requested kill is pending."""
+    if result is not None:
+        return result.outcome
+    return "pending" if finding.kill_triggered else "not_requested"
+
+
 def _get_dynamodb():
     """DynamoDB resource (async profile — Tier 3 runs on a schedule)."""
     return aws.resource("dynamodb")
@@ -235,6 +272,7 @@ def _scan_recent_prompts(cutoff: int, scope_id: str = "") -> list[PromptRecord]:
     }
     if scope_id:
         kwargs["FilterExpression"] = kwargs["FilterExpression"] & Attr("scope_id").eq(scope_id)
+    last_key = None
     while len(items) < MAX_PROMPTS_PER_RUN:
         response = table.scan(**kwargs)
         items.extend(response.get("Items", []))
@@ -242,6 +280,18 @@ def _scan_recent_prompts(cutoff: int, scope_id: str = "") -> list[PromptRecord]:
         if not last_key:
             break
         kwargs["ExclusiveStartKey"] = last_key
+    # Hitting the cap with more table left (or a page that overshot it) means
+    # part of the window was never analysed. Say so: a clean Tier 3 run must not
+    # be readable as "nothing happened" when it only looked at some of it. A
+    # scan page can report a continuation key with no matching rows behind it, so
+    # this may over-report by one run at exactly the cap; that is the safe side.
+    if last_key or len(items) > MAX_PROMPTS_PER_RUN:
+        report_degraded(
+            TIER3_SCAN,
+            "prompt history window truncated at the per-run cap",
+            cap=MAX_PROMPTS_PER_RUN,
+            scope_id=scope_id or "all",
+        )
     records = [_record_from_item(item) for item in items[:MAX_PROMPTS_PER_RUN]]
     return [record for record in records if record is not None]
 
@@ -888,57 +938,73 @@ def _cooldown_exists(finding: Finding, now: int) -> bool:
     return bool(response.get("Items"))
 
 
+def _finding_item(finding: Finding, now: int, result: EnforcementResult | None = None) -> dict[str, Any]:
+    """The DetectionEvents row for a finding, without raw prompt text.
+
+    Written twice for a kill: first as the claim and write-ahead record, with
+    kill_request="pending", then overwritten once the requests have been made. `now` must be the
+    same both times so the event id, timestamps and TTL do not move.
+    """
+    event_id = f"tier3#{finding.scope_id}#{finding.burst_id}"
+    item: dict[str, Any] = {
+        "event_id": event_id,
+        "scope_id": finding.scope_id,
+        "provenance": "tier3",
+        "burst_id": finding.burst_id,
+        "category": finding.category,
+        "attack_style": finding.attack_style,
+        "confidence": Decimal(str(round(finding.confidence, 6))),
+        "finding_confidence": Decimal(str(round(finding.confidence, 6))),
+        "similarity_score": Decimal(str(round(finding.similarity_score, 6))),
+        "final_group_score": Decimal(str(round(finding.final_group_score, 2))),
+        "affected_session_count": len(finding.affected_sessions),
+        "affected_sessions": list(finding.affected_sessions),
+        "affected_sources": list(finding.affected_sources),
+        "example_prompt_ids": list(finding.example_prompt_ids),
+        "example_prompt_hashes": list(finding.example_prompt_hashes),
+        "similarity_method": finding.similarity_method,
+        "threshold_used": finding.threshold_used,
+        "action_taken": finding.action_taken,
+        "kill_triggered": finding.kill_triggered,
+        "would_have_killed": finding.would_have_killed,
+        "kill_denied_reason": finding.kill_denied_reason,
+        "policy_version": finding.policy_version,
+        "mode": finding.mode,
+        "model_version": finding.model_version,
+        "created_at": now,
+        "event_ts": now,
+        "event_type": "tier3_kill" if finding.kill_triggered else "tier3_grouped_finding",
+        "decision": "grouped_kill_triggered" if finding.kill_triggered else (
+            "grouped_malicious" if finding.final_group_score >= 85 else
+            "grouped_high_risk" if finding.final_group_score >= 65 else
+            "grouped_watch"
+        ),
+        "risk_score": Decimal(str(round(finding.final_group_score, 2))),
+        "matched_signatures": [f"tier3-{finding.similarity_method}"],
+        "matched_policy_rules": ["tier3_cross_session_detection"],
+        "attack_intents": [f"tier3:{finding.category}"],
+        "session_id": finding.affected_sessions[0] if finding.affected_sessions else "",
+        "session_cluster_key": finding.session_cluster_key,
+        "window_start": finding.window_start,
+        "ttl": now + FINDING_RETENTION_DAYS * 24 * 3600,
+
+    }
+    item["kill_request"] = _kill_request(finding, result)
+    if result is not None:
+        item["sessions_kill_requested"] = result.invoked
+        item["sessions_kill_not_requested"] = result.failed + result.skipped
+    return item
+
+
 def _write_finding(finding: Finding, now: int) -> bool:
     """Write one Tier 3 finding to DetectionEvents without raw prompt text."""
     if _cooldown_exists(finding, now):
         logger.info("Tier3 cooldown suppressed burst_id=%s", finding.burst_id)
         return False
-    event_id = f"tier3#{finding.scope_id}#{finding.burst_id}"
     table = _get_dynamodb().Table(DETECTION_EVENTS_TABLE)
     try:
         table.put_item(
-            Item={
-                "event_id": event_id,
-                "scope_id": finding.scope_id,
-                "provenance": "tier3",
-                "burst_id": finding.burst_id,
-                "category": finding.category,
-                "attack_style": finding.attack_style,
-                "confidence": Decimal(str(round(finding.confidence, 6))),
-                "finding_confidence": Decimal(str(round(finding.confidence, 6))),
-                "similarity_score": Decimal(str(round(finding.similarity_score, 6))),
-                "final_group_score": Decimal(str(round(finding.final_group_score, 2))),
-                "affected_session_count": len(finding.affected_sessions),
-                "affected_sessions": list(finding.affected_sessions),
-                "affected_sources": list(finding.affected_sources),
-                "example_prompt_ids": list(finding.example_prompt_ids),
-                "example_prompt_hashes": list(finding.example_prompt_hashes),
-                "similarity_method": finding.similarity_method,
-                "threshold_used": finding.threshold_used,
-                "action_taken": finding.action_taken,
-                "kill_triggered": finding.kill_triggered,
-                "would_have_killed": finding.would_have_killed,
-                "kill_denied_reason": finding.kill_denied_reason,
-                "policy_version": finding.policy_version,
-                "mode": finding.mode,
-                "model_version": finding.model_version,
-                "created_at": now,
-                "event_ts": now,
-                "event_type": "tier3_kill" if finding.kill_triggered else "tier3_grouped_finding",
-                "decision": "grouped_kill_triggered" if finding.kill_triggered else (
-                    "grouped_malicious" if finding.final_group_score >= 85 else
-                    "grouped_high_risk" if finding.final_group_score >= 65 else
-                    "grouped_watch"
-                ),
-                "risk_score": Decimal(str(round(finding.final_group_score, 2))),
-                "matched_signatures": [f"tier3-{finding.similarity_method}"],
-                "matched_policy_rules": ["tier3_cross_session_detection"],
-                "attack_intents": [f"tier3:{finding.category}"],
-                "session_id": finding.affected_sessions[0] if finding.affected_sessions else "",
-                "session_cluster_key": finding.session_cluster_key,
-                "window_start": finding.window_start,
-                "ttl": now + FINDING_RETENTION_DAYS * 24 * 3600,
-            },
+            Item=_finding_item(finding, now),
             ConditionExpression="attribute_not_exists(event_id)",
         )
         _write_tier3_outcome(finding, now)
@@ -949,8 +1015,21 @@ def _write_finding(finding: Finding, now: int) -> bool:
         raise
 
 
-def _write_tier3_outcome(finding: Finding, now: int) -> None:
-    """Write a grouped Tier 3 outcome row without raw prompt examples."""
+def _write_tier3_outcome(finding: Finding, now: int, result: EnforcementResult | None = None) -> None:
+    """Write a grouped Tier 3 outcome row without raw prompt examples.
+
+    The row used to claim actual_action="killed" for any requested kill. It now says
+    what Tier 3 knows: that a kill was requested, not that a session ended. The
+    enforcement function runs asynchronously and holds the real result.
+    """
+    outcome = _kill_request(finding, result)
+    actual_action, block_or_pass = {
+        "requested": ("kill_requested", "block"),
+        "partly_requested": ("kill_partly_requested", "block"),
+        "request_failed": ("kill_request_failed", "pass"),
+        "pending": ("kill_pending", "pending"),
+        "not_requested": ("not_enforced", "pass"),
+    }[outcome]
     write_outcome({
         "scope_id": finding.scope_id,
         "affected_sources": list(finding.affected_sources),
@@ -968,9 +1047,10 @@ def _write_tier3_outcome(finding: Finding, now: int) -> None:
         "predicted_label": "grouped_malicious" if finding.final_group_score >= 85 else "grouped_high_risk" if finding.final_group_score >= 65 else "grouped_watch",
         "predicted_outcome": "kill" if finding.kill_triggered else "would_kill" if finding.would_have_killed else "grouped_alert",
         "recommended_action": finding.action_taken,
-        "actual_action": "killed" if finding.kill_triggered else "not_enforced",
-        "block_or_pass": "block" if finding.kill_triggered else "pass",
+        "actual_action": actual_action,
+        "block_or_pass": block_or_pass,
         "kill_triggered": finding.kill_triggered,
+        "kill_request": outcome,
         "would_have_killed": finding.would_have_killed,
         "kill_eligible": finding.kill_triggered or finding.would_have_killed,
         "kill_denied_reason": finding.kill_denied_reason,
@@ -990,15 +1070,25 @@ def _write_tier3_outcome(finding: Finding, now: int) -> None:
     })
 
 
-def _invoke_enforcement(finding: Finding) -> int:
-    """Invoke existing customer enforcement once per affected session."""
+def _invoke_enforcement(finding: Finding) -> EnforcementResult:
+    """Invoke existing customer enforcement once per affected session.
+
+    Every session in the finding is attempted, because the sessions were judged
+    malicious together. One that cannot be -- no record for it, or the call
+    failed -- is counted, never allowed to stop the rest, and reported as a
+    degraded component: a campaign stopped only in part must not look stopped.
+    """
     if not ENFORCEMENT_FUNCTION or not finding.kill_triggered:
-        return 0
+        return EnforcementResult()
     invoked = 0
+    failed = 0
+    skipped = 0
     by_session = {record.session_id: record for record in finding.records}
     for session_id in finding.affected_sessions:
         record = by_session.get(session_id)
         if not record:
+            skipped += 1
+            logger.error("Tier3 has no record for session=%s; it was not terminated", session_id)
             continue
         payload = {
             "action": "terminate",
@@ -1030,9 +1120,45 @@ def _invoke_enforcement(finding: Finding) -> int:
                 Payload=json.dumps(payload),
             )
             invoked += 1
-        except ClientError:
+        except (ClientError, BotoCoreError):
+            # BotoCoreError covers network-level failures (connection, timeout)
+            # that are not a ClientError. Uncaught, one of those abandoned every
+            # session still waiting in this finding.
+            failed += 1
             logger.exception("Tier3 failed to invoke enforcement for session=%s", session_id)
-    return invoked
+    if failed or skipped:
+        report_degraded(
+            ENFORCEMENT,
+            "Tier 3 could not terminate every session in a confirmed finding",
+            burst_id=finding.burst_id,
+            affected=len(finding.affected_sessions),
+            invoked=invoked,
+            failed=failed,
+            skipped=skipped,
+        )
+    return EnforcementResult(invoked=invoked, failed=failed, skipped=skipped)
+
+
+def _record_kill_request(finding: Finding, now: int, result: EnforcementResult) -> None:
+    """Overwrite the finding's row and ledger entry with what was requested.
+
+    Runs AFTER enforcement and must never undo it, so it cannot raise: a failure
+    here is reported as degraded, because a row left saying "pending" for a kill
+    that was requested is a lie of omission, and the operator should know.
+    """
+    if not finding.kill_triggered:
+        return
+    try:
+        _get_dynamodb().Table(DETECTION_EVENTS_TABLE).put_item(Item=_finding_item(finding, now, result))
+        _write_tier3_outcome(finding, now, result)
+    except Exception as exc:
+        logger.exception("Tier3 could not record the kill request for burst_id=%s", finding.burst_id)
+        report_degraded(
+            DETECTION_EVENTS,
+            f"could not record the Tier 3 kill request: {type(exc).__name__}",
+            burst_id=finding.burst_id,
+            outcome=result.outcome,
+        )
 
 
 def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
@@ -1062,9 +1188,14 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         for finding in findings:
             finding = _apply_tenant_policy_to_finding(finding, tenant_policy)
             findings_seen += 1
+            # Write first: the conditional put is the claim that stops two runs both
+            # enforcing, and the row is the recorded reason. Then enforce, then say
+            # what actually happened. Do not reorder.
             if _write_finding(finding, now):
                 findings_written += 1
-                enforcement_invocations += _invoke_enforcement(finding)
+                result = _invoke_enforcement(finding)
+                enforcement_invocations += result.invoked
+                _record_kill_request(finding, now, result)
 
     return {
         "enabled": True,

@@ -10,11 +10,11 @@ Most importantly, Agent Vardøger attaches to your agent as a security **sidecar
 
 | | Tier 1 | Tier 2 | Tier 3 |
 |---|---|---|---|
-| **Sees** | one prompt | that prompt + the last 5 turns of the session | many sessions in a 5-minute window |
+| **Sees** | one prompt, plus a running risk for its session | that prompt + the last 5 turns of the session | many sessions in a 5-minute window |
 | **Catches** | known-bad patterns, hashes, policy rules | novel evasion, multi-turn escalation and staged exfiltration | coordinated campaigns across sessions |
 | **Acts** | inline, before the agent replies | ~1 second later | every 5 minutes |
 | **Blocks the prompt directly** | only in `gate` mode | No, terminates the entire session | No, terminates the entire session |
-| **Self-hosted** | on, 92 bundled signatures | deployed; basic model provided | available, **off by default** |
+| **Self-hosted** | on, 92 bundled signatures | deployed; analysis needs a model (one flag builds a basic one) | available, **off by default** |
 | **+ signature subscription** | adds the premium feed | same feed, same scanner | unchanged |
 
 Each tier is ordered by the evidence it needs: Tier 1 acts instantly on cheap certainty, while Tier 3 waits for a pattern no single session could reveal. To better understand the full details and failure behaviour, **[docs/capabilities.md](docs/capabilities.md)** contains all that and more.
@@ -25,7 +25,7 @@ Each tier is ordered by the evidence it needs: Tier 1 acts instantly on cheap ce
 
 [Bedrock Guardrails](https://aws.amazon.com/bedrock/guardrails/) and Agent Vardøger solve adjacent problems, and you should run both. Guardrails filters content at the model; Vardøger watches the session Guardrails cannot see.
 
-| | Bedrock Guardrails | Agent Vardøger — Tier 1 | Agent Vardøger — Tier 2 |
+| | Bedrock Guardrails | Agent Vardøger — Tier 1 | Agent Vardøger — Tier 2 (with a model) |
 |---|---|---|---|
 | **Boundary** | model input and output | agent gateway, inline | agent gateway, asynchronous |
 | **Sees** | the current request | the prompt, plus risk carried forward from earlier turns | the conversation — the last 5 turns at once |

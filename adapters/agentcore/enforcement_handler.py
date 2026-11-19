@@ -21,8 +21,10 @@ dispatcher) with a flat enforcement request::
 
 It validates the request, calls ``StopRuntimeSession`` against the supplied
 runtime session id, marks the session terminated, and records a durable
-detection event. The precise kill outcome (confirmed / unverified / failed) is
-returned and logged so an unverified kill is never silently reported as success.
+detection event. The precise kill outcome (confirmed / unverified / failed /
+unsupported) is stored on the session's registry row as ``kill_outcome``, returned,
+and logged, so an unverified kill is never silently reported as success and the
+result of an asynchronous kill can be queried afterwards.
 """
 from __future__ import annotations
 
@@ -33,6 +35,7 @@ from adapters.agentcore import enforcement
 from adapters.agentcore.session_registry import (
     mark_session_decision,
     record_detection_event,
+    record_kill_outcome,
 )
 from vardoger.logging_setup import configure_logging
 
@@ -73,6 +76,13 @@ def _process_one(request: dict[str, Any]) -> dict[str, Any]:
         reason=reason,
         runtime_session_id=runtime_session_id,
     )
+
+    # Record what the kill did FIRST, before anything else can fail. The caller invoked
+    # this function asynchronously, so it was told only that the request was accepted;
+    # this is the one place the real result exists. Left in the log alone it would be
+    # recoverable only by searching CloudWatch, as it was for every Tier 2 and Tier 3
+    # kill. record_kill_outcome never raises and reports its own failure.
+    record_kill_outcome(session_id, outcome, runtime_session_id)
 
     # Persist the decision and a durable audit event regardless of outcome; the
     # session is blocked either way, and the outcome is recorded for triage.

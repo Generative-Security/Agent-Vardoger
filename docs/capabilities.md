@@ -8,7 +8,7 @@ repository rather than estimated.
 
 | | Tier 1 | Tier 2 | Tier 3 |
 |---|---|---|---|
-| **Sees** | one prompt | that prompt + the last 5 turns of the session | many sessions in a 5-minute window |
+| **Sees** | one prompt, plus a running risk for its session | that prompt + the last 5 turns of the session | many sessions in a 5-minute window |
 | **Catches** | known-bad patterns, hashes, policy rules | novel evasion, multi-turn escalation and staged exfiltration | coordinated campaigns across sessions |
 | **Acts** | inline, before the agent replies | ~1 second later | every 5 minutes |
 | **Can refuse a prompt** | only with `Tier1Mode=gate` | no — it terminates the session | no — it terminates the session |
@@ -42,7 +42,7 @@ customers and agents rather than only within your own `scope_id`.
 
 **How Tier 3 is driven.** Tier 3 is an open engine that correlates activity
 across sessions. Today it detects statistically: exact hash repeats, SimHash
-near-duplicates, category and pattern bursts, and correlated session-risk
+near-identical copies, category and pattern bursts, and correlated session-risk
 spikes. It builds on what Tier 1 has already recorded for each prompt, reading
 the `matched_signatures` and applying hints (`credential`, `exfil`, `secret`,
 `system_prompt`) to weight findings, so every signature you add (community,
@@ -249,8 +249,9 @@ see the note at the top of this document. It depends on Tier 2 running, since
 Tier 2 is what writes the `PromptHistory` rows it reads.
 
 Correlates across sessions within your scope: exact hash repeats, SimHash
-near-duplicates (Hamming distance ≤ 3), normalized pattern bursts, category
-bursts, and simultaneous session-risk spikes — for example several sessions
+copies (Hamming distance ≤ 3, which groups only prompts that differ in case or
+whitespace), normalized pattern bursts, category bursts over a fixed list of
+critical categories, and simultaneous session-risk spikes — for example several sessions
 probing the same data source at once.
 
 **Timing:** detection latency is *up to the 5-minute schedule interval plus
