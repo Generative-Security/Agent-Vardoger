@@ -95,3 +95,4 @@ docs/CODE-QUALITY-REVIEW.md
 docs/*-REVIEW.md
 _audit.txt
 *.audit.txt
+*.code-workspace

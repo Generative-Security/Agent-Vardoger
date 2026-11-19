@@ -28,7 +28,7 @@ Each tier is ordered by the evidence it needs: Tier 1 acts instantly on cheap ce
 | | Bedrock Guardrails | Agent Vardøger — Tier 1 | Agent Vardøger — Tier 2 |
 |---|---|---|---|
 | **Boundary** | model input and output | agent gateway, inline | agent gateway, asynchronous |
-| **Sees** | the current request | the prompt, plus risk carried forward from earlier turns | the conversation — up to 10 turns at once |
+| **Sees** | the current request | the prompt, plus risk carried forward from earlier turns | the conversation — the last 5 turns at once |
 | **Looks for** | disallowed content | known attack patterns and policy violations | novel evasion, and the shape of a slow extraction |
 | **Response** | blocks or masks the message; the conversation continues | terminates the session | raises session risk; terminates the session when enabled |
 

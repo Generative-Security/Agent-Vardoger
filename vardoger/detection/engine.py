@@ -138,7 +138,7 @@ class DetectionEngine:
         if not session_authentic and risk_assessment["score"] > 0:
             risk_assessment = dict(risk_assessment)
             risk_assessment["score"] += risk_scoring.UNVERIFIED_SESSION_RISK
-            risk_assessment["signals"] = list(risk_assessment["signals"]) + ["session:unverified_identity"]
+            risk_assessment["signals"] = [*risk_assessment["signals"], "session:unverified_identity"]
 
         # Step 6: Accumulate session-level risk
         #

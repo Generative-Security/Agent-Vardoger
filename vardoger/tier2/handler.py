@@ -14,6 +14,7 @@ import re
 import time
 from dataclasses import dataclass
 from decimal import Decimal
+from itertools import pairwise
 from typing import Any, NamedTuple
 from uuid import uuid4
 
@@ -800,7 +801,7 @@ def _extraction_progression_score(
     # The current prompt may already be the last history row, depending on the
     # write ordering upstream; adding it twice would fake a progression.
     if not turns or turns[-1].strip() != current.strip():
-        turns = turns + [current]
+        turns = [*turns, current]
     if len(turns) < EXTRACTION_MIN_TURNS:
         return 0.0, []
 
@@ -823,17 +824,22 @@ def _extraction_progression_score(
         width = min(len(r) for r in rows)
         for position in range(width):
             series = [r[position] for r in rows]
-            steps = [b - a for a, b in zip(series, series[1:])]
+            steps = [b - a for a, b in pairwise(series)]
             if not steps or any(step <= 0 for step in steps):
                 continue  # not strictly increasing
-            if all(step <= EXTRACTION_MAX_ENUMERATION_STEP for step in steps):
-                if "identifier_enumeration" not in reasons:
-                    score += 25.0
-                    reasons.append("identifier_enumeration")
-            if series[0] > 0 and series[-1] / series[0] >= EXTRACTION_ESCALATION_FACTOR:
-                if "quantity_escalation" not in reasons:
-                    score += 20.0
-                    reasons.append("quantity_escalation")
+            if (
+                all(step <= EXTRACTION_MAX_ENUMERATION_STEP for step in steps)
+                and "identifier_enumeration" not in reasons
+            ):
+                score += 25.0
+                reasons.append("identifier_enumeration")
+            if (
+                series[0] > 0
+                and series[-1] / series[0] >= EXTRACTION_ESCALATION_FACTOR
+                and "quantity_escalation" not in reasons
+            ):
+                score += 20.0
+                reasons.append("quantity_escalation")
     return score, reasons
 
 

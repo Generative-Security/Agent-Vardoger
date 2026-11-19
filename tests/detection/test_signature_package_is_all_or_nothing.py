@@ -49,17 +49,17 @@ def test_a_clean_package_parses() -> None:
 def test_one_malformed_entry_rejects_the_whole_package(bad: dict) -> None:
     """Not 'skip the bad one'. A partially applied package is the thing we are
     protecting against, and a silently smaller package is exactly that."""
-    package = _entries(25) + [bad]
+    package = [*_entries(25), bad]
     assert validate_and_parse(package, min_patterns=20) is None
 
 
 def test_one_bad_regex_rejects_the_whole_package() -> None:
-    package = _entries(25) + [{"id": "sig-bad", "pattern": "([a-z]+", "severity": "high"}]
+    package = [*_entries(25), {"id": "sig-bad", "pattern": "([a-z]+", "severity": "high"}]
     assert validate_and_parse(package, min_patterns=20) is None
 
 
 def test_one_redos_pattern_rejects_the_whole_package() -> None:
-    package = _entries(25) + [{"id": "sig-redos", "pattern": "(a+)+$", "severity": "high"}]
+    package = [*_entries(25), {"id": "sig-redos", "pattern": "(a+)+$", "severity": "high"}]
     assert validate_and_parse(package, min_patterns=20) is None
 
 
