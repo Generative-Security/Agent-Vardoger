@@ -332,8 +332,7 @@ Being explicit about what the system is designed to do, what the system does *no
 | Signatures as a Community Asset, Intelligence as an add-on | Every engine open; curated content funds development; operators can author their own for every tier |
 | Premium via AWS Marketplace (cross-account S3) | Enterprise-trusted billing/entitlement with no secret-sharing or in-app payment |
 | Signature safety screening | One bad signature cannot break detection for everyone |
+| Two deployment models | Serve control-focused and convenience-focused buyers from one codebase |
 | Cost visibility via tagging | Native AWS billing attribution instead of an in-app estimator |
 | Detect the pattern, not the actor | Distributed attacks detectable without relying on spoofable actor identity |
 | Contain the chain | Termination that can follow a compromise across an agent chain |
-| Two deployment models | Serve control-focused and convenience-focused buyers from one
- codebase |

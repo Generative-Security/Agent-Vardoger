@@ -83,7 +83,8 @@ def test_authenticity_defaults_to_trusted(engine: DetectionEngine) -> None:
 def test_the_dispatcher_passes_the_flag_through() -> None:
     """Wiring: the engine parameter is inert unless the adapter supplies it."""
     from pathlib import Path
-    source = (Path(__file__).resolve().parents[2] / "adapters" / "agentcore" / "dispatcher.py").read_text(encoding="utf-8")
+    dispatcher = Path(__file__).resolve().parents[2] / "adapters" / "agentcore" / "dispatcher.py"
+    source = dispatcher.read_text(encoding="utf-8")
     assert "session_authentic=parsed.session_id_is_authentic" in source, (
         "the dispatcher no longer forwards authenticity, so every session is "
         "treated as gateway-asserted regardless of where the id came from"

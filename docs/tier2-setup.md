@@ -303,17 +303,22 @@ number. It changes what gets *counted*; the kill gates are separate and stricter
 
 #### Tier 2 scores the session window, not the prompt
 
-`_build_ml_input` joins up to `VARDOGER_SESSION_CONTEXT_MAX` (default `10`)
-earlier prompts onto the current one before sending it to the model. That is
+`_build_ml_input` sends the model the **last 5 prompts** of the session,
+current one included (`VARDOGER_SESSION_CONTEXT_MIN`, default `5`). That is
 deliberate — it is how multi-turn escalation is detected, where no single turn
 is damning.
 
-The consequence surprises people reading logs: **once an attack is in the
+(`VARDOGER_SESSION_CONTEXT_MAX`, default `10`, is a different number: it bounds
+how much history is *fetched* from the table. Other signals read from that wider
+history, but the model itself only ever sees the last five.)
+
+The consequence surprises people reading logs: **while an attack is inside the
 window, later turns in that session also classify as an attack**, often at very
 high confidence. Three consecutive `label=INJECTION confidence=1.000` lines in
 one session is normally the window doing its job, not the model flagging three
-separate attacks. To judge the model on individual prompts, look at a fresh
-session id.
+separate attacks. The attack leaves the window after five more turns, and the
+classification can go quiet again. To judge the model on individual prompts, look
+at a fresh session id.
 
 #### If the label never matches
 

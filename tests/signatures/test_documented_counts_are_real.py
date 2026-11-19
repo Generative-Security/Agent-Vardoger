@@ -61,7 +61,7 @@ def test_docs_state_the_counts_they_are_supposed_to() -> None:
 def test_no_other_doc_states_a_different_signature_count() -> None:
     """A count that drifted into another doc would not be covered by CLAIMS."""
     pattern = re.compile(r"(\d+)\s+(?:bundled\s+)?(?:regex\s+)?signatures")
-    for path in sorted(REPO_ROOT.glob("docs/*.md")) + [REPO_ROOT / "README.md"]:
+    for path in [*sorted(REPO_ROOT.glob("docs/*.md")), REPO_ROOT / "README.md"]:
         for match in pattern.finditer(path.read_text(encoding="utf-8")):
             assert match.group(1) == "92", (
                 f"{path.name} states {match.group(0)!r}, which disagrees with the "
