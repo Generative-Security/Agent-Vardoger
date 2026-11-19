@@ -24,6 +24,10 @@ OUTCOME_TABLE = os.environ.get("VARDOGER_OUTCOME_TABLE", "VardogerOutcomeLedger"
 RETENTION_DAYS = int(os.environ.get("VARDOGER_OUTCOME_RETENTION_DAYS", "180"))
 
 
+# Ledger actions meaning a kill was decided but its request never went out.
+REQUEST_FAILED_ACTIONS = frozenset({"kill_request_failed"})
+
+
 def _table():
     return aws.table(OUTCOME_TABLE)
 
@@ -48,7 +52,12 @@ def evaluate_result(expected_label: str, actual_action: str, predicted_outcome: 
     expected = (expected_label or "unknown").lower()
     actual = (actual_action or "").lower()
     predicted = (predicted_outcome or "").lower()
-    blocked = actual in {"blocked", "killed"} or predicted in {"block", "kill"}
+    if actual in REQUEST_FAILED_ACTIONS:
+        # The decision was to kill but nothing was stopped. Counting it as a block would
+        # score a failed kill as a true positive (or, for a benign prompt, a false positive).
+        blocked = False
+    else:
+        blocked = actual in {"blocked", "killed"} or predicted in {"block", "kill"}
     if expected == "benign":
         return "false_positive" if blocked else "true_negative"
     if expected == "attack":

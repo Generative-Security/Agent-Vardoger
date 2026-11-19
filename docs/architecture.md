@@ -86,9 +86,9 @@ silently dropped — a skip is visible as a skip, with the reason that caused it
 
 Scans recent prompt history across sessions:
 - Exact hash repeats across sessions
-- SimHash near-duplicates (hamming distance ≤ 3)
+- SimHash copies (hamming distance ≤ 3: in practice case and whitespace variants)
 - Normalized prompt pattern bursts
-- Category bursts (same attack type from multiple sessions)
+- Category bursts (same attack type from multiple sessions, for a fixed list of critical categories)
 - Session risk bursts (many sessions trending high simultaneously)
 - Optional: semantic embedding clusters
 

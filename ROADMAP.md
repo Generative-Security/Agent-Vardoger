@@ -28,7 +28,7 @@ Every roadmap item is built on the same principles as the current release. New c
 
 ## 1. Cross-session pattern detection
 
-Tier 3 today correlates coordinated campaigns: the same prompt repeated across sessions, near-duplicate rewordings, bursts of the same attack category, and sessions whose risk rises together. The next generation of Tier 3 recognizes attacks by the **shape of the activity**, not by the identity of the attacker.
+Tier 3 today correlates coordinated campaigns: the same prompt repeated across sessions, near-identical copies, bursts of the same critical attack category, and sessions whose risk rises together. The next generation of Tier 3 recognizes attacks by the **shape of the activity**, not by the identity of the attacker.
 
 ### Actor-agnostic by design
 
