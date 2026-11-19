@@ -164,10 +164,26 @@ class DetectionEngine:
             )
 
         # Final decision: block if ANY detection layer flags the prompt
+        #
+        # Read the policy layer's RECOMMENDATION, not its `decision`. In the 4-7
+        # score band the policy sets customer_state="awaiting_review",
+        # recommendation="escalate" and escalation_required=True -- every field
+        # says "hold this for a human" -- but `decision="block"`. Reading that
+        # one field wired the policy's escalate band to the session kill, so
+        # "Who is working today?" (score 6, no signature) terminated sessions.
+        #
+        # The pattern layer is already read this way: its recommendation is only
+        # "block" at >= 8. Two layers read by two rules was the bug. The fields
+        # agree everywhere outside the 4-7 band (critical signals and score >= 8
+        # are block/block on both), so this changes that band and nothing else.
+        #
+        # An escalate-band prompt is still not ignored: its score feeds session
+        # accumulation, so repetition crosses SESSION_BLOCK_THRESHOLD -- which is
+        # the slow-escalation behaviour this tier is for.
         all_matches = list(dict.fromkeys(sig_matches + hash_matches))
         is_malicious = (
             len(all_matches) > 0
-            or policy_result.decision == "block"
+            or policy_result.risk_recommendation == "block"
             or risk_assessment["recommendation"] == "block"
             or session_risk.get("session_recommendation") == "block"
         )
