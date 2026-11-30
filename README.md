@@ -164,4 +164,8 @@ The open source version can view every bundled signature and author its own. Pre
 
 ## License
 
-This project is licensed under the [Elastic License 2.0 (ELv2)](LICENSE). You may use, modify, and deploy it freely. You may not offer it as a managed service to third parties without a commercial license.
+This project is licensed under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). You may use, modify, and deploy it freely, including inside your own organization. If you distribute it, or let others interact with a modified version over a network, you must make the corresponding source of your version available to them under the same license (see section 13 of the license).
+
+Versions of Agent Vardøger released before this change were published under the Elastic License 2.0; copies you already received under that license remain governed by it.
+
+If the AGPL does not fit your situation, or you would rather not run it yourself, see [Managed Backend](#managed-backend-model-2) or contact [sales@generativesecurity.ai](mailto:sales@generativesecurity.ai).

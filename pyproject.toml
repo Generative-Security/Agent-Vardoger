@@ -1,5 +1,6 @@
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
+# 77+ is what understands a PEP 639 SPDX `license` expression and `license-files`.
+requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +8,8 @@ name = "agent-vardoger"
 version = "0.1.0"
 description = "Open-source AI agent session security monitor"
 requires-python = ">=3.12"
-license = {text = "Elastic-2.0"}
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
 readme = "README.md"
 dependencies = [
     "boto3>=1.35.0",
