@@ -55,6 +55,10 @@ For changes to the detection engine, platform adapters, or control plane:
 3. Include tests for new functionality
 4. Ensure `make test` passes before submitting
 
+## Licensing of Contributions
+
+Agent Vardøger is licensed under the [GNU Affero General Public License v3.0](LICENSE). By submitting a contribution (code, signatures, or documentation), you confirm that you have the right to submit it and agree that it is licensed under the same terms as the project.
+
 ## Reporting Vulnerabilities
 
 If you discover a security vulnerability in Agent Vardøger itself, please report it privately via GitHub Security Advisories rather than opening a public issue.

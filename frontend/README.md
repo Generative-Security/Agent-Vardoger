@@ -226,4 +226,4 @@ No API keys, account IDs, or role ARNs are baked into the build.
 
 ## License
 
-Part of Agent Vardøger, licensed under the [Elastic License 2.0](../LICENSE).
+Part of Agent Vardøger, licensed under the [GNU Affero General Public License v3.0](../LICENSE).
