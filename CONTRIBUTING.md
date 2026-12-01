@@ -57,7 +57,11 @@ For changes to the detection engine, platform adapters, or control plane:
 
 ## Licensing of Contributions
 
-Agent Vardøger is licensed under the [GNU Affero General Public License v3.0](LICENSE). By submitting a contribution (code, signatures, or documentation), you confirm that you have the right to submit it and agree that it is licensed under the same terms as the project.
+Agent Vardøger's open source release is licensed under the [GNU Affero General Public License v3.0](LICENSE). Contributions are accepted under that license: everyone who receives the open source release receives your contribution under the AGPL.
+
+To contribute you must also sign the [Contributor License Agreement (CLA)](CLA.md). **You keep the copyright in your contribution.** The CLA also gives Generative Security the right to use your contribution in its commercial and hosted offerings, such as the managed service, a premium edition, and premium signature content, under license terms other than the AGPL. The CLA covers code, detection signatures, and documentation. In return, Generative Security commits to keep distributing your contribution under an OSI-approved open source license.
+
+**Outside pull requests are only merged after the contributor has signed the CLA.** How to sign: you sign once. On your first pull request, post a comment containing exactly `I have read the CLA and agree`. That comment, made from your GitHub account, is your dated signature, and we keep a record of it, so please don't edit or delete it. If you are contributing as part of your job, your employer may need to sign as a corporation first; see section 9 of the CLA. We don't accept patches sent outside GitHub pull requests.
 
 ## Reporting Vulnerabilities
 
